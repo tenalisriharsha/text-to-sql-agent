@@ -76,6 +76,11 @@ def validate_query(
             f"exactly one SQL statement is allowed, found {len(statements)}"
         )
 
+    if default_row_limit <= 0:
+        return ValidationResult.failure(
+            f"row_limit must be a positive integer, got {default_row_limit}"
+        )
+
     statement = statements[0]
 
     if not isinstance(statement, READ_ONLY_STATEMENT_TYPES):
