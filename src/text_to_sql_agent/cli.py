@@ -270,15 +270,18 @@ def benchmark(
     it should answer, whether it returned the right rows.
     """
     defaults = AgentConfig()
-    config = AgentConfig(
-        max_correction_attempts=max_correction_attempts
-        if max_correction_attempts is not None
-        else defaults.max_correction_attempts,
-        retrieval_top_k_tables=top_k_tables if top_k_tables is not None else defaults.retrieval_top_k_tables,
-        retrieval_top_k_columns_per_table=top_k_columns
-        if top_k_columns is not None
-        else defaults.retrieval_top_k_columns_per_table,
-    )
+    try:
+        config = AgentConfig(
+            max_correction_attempts=max_correction_attempts
+            if max_correction_attempts is not None
+            else defaults.max_correction_attempts,
+            retrieval_top_k_tables=top_k_tables if top_k_tables is not None else defaults.retrieval_top_k_tables,
+            retrieval_top_k_columns_per_table=top_k_columns
+            if top_k_columns is not None
+            else defaults.retrieval_top_k_columns_per_table,
+        )
+    except ValueError as exc:
+        raise click.UsageError(str(exc)) from exc
 
     questions = BENCHMARK
     if category:
@@ -441,22 +444,25 @@ def ask(
 ) -> None:
     """Draft, validate, and (after approval) execute SQL for QUESTION."""
     defaults = AgentConfig()
-    budget = BudgetConfig(
-        pricing_model=pricing_model_for(pricing_model) if pricing_model is not None else defaults.budget.pricing_model,
-        max_bytes_scanned=max_bytes_scanned if max_bytes_scanned is not None else defaults.budget.max_bytes_scanned,
-        max_cost_usd=max_cost_usd if max_cost_usd is not None else defaults.budget.max_cost_usd,
-    )
-    config = AgentConfig(
-        max_correction_attempts=max_correction_attempts
-        if max_correction_attempts is not None
-        else defaults.max_correction_attempts,
-        default_row_limit=row_limit if row_limit is not None else defaults.default_row_limit,
-        retrieval_top_k_tables=top_k_tables if top_k_tables is not None else defaults.retrieval_top_k_tables,
-        retrieval_top_k_columns_per_table=top_k_columns
-        if top_k_columns is not None
-        else defaults.retrieval_top_k_columns_per_table,
-        budget=budget,
-    )
+    try:
+        budget = BudgetConfig(
+            pricing_model=pricing_model_for(pricing_model) if pricing_model is not None else defaults.budget.pricing_model,
+            max_bytes_scanned=max_bytes_scanned if max_bytes_scanned is not None else defaults.budget.max_bytes_scanned,
+            max_cost_usd=max_cost_usd if max_cost_usd is not None else defaults.budget.max_cost_usd,
+        )
+        config = AgentConfig(
+            max_correction_attempts=max_correction_attempts
+            if max_correction_attempts is not None
+            else defaults.max_correction_attempts,
+            default_row_limit=row_limit if row_limit is not None else defaults.default_row_limit,
+            retrieval_top_k_tables=top_k_tables if top_k_tables is not None else defaults.retrieval_top_k_tables,
+            retrieval_top_k_columns_per_table=top_k_columns
+            if top_k_columns is not None
+            else defaults.retrieval_top_k_columns_per_table,
+            budget=budget,
+        )
+    except ValueError as exc:
+        raise click.UsageError(str(exc)) from exc
 
     trace = AuditTrace(audit_log)
     trace.record("question_received", question=question, dialect=dialect)
