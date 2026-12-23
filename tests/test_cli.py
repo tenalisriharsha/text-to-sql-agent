@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
 from click.testing import CliRunner
 
 from text_to_sql_agent.audit import AuditTrace
@@ -132,6 +133,30 @@ def test_validate_respects_row_limit_option(warehouse_dir: Path):
     assert "LIMIT 7" in result.output
 
 
+@pytest.mark.parametrize("bad_limit", ["-5", "0"])
+def test_validate_rejects_a_non_positive_row_limit(warehouse_dir: Path, bad_limit: str):
+    """Issue #6: `validate "SELECT * FROM orders" --row-limit -5` (and `0`)
+    must report REJECTED instead of baking a nonsensical `LIMIT -5`/`LIMIT 0`
+    into a query it still calls VALID."""
+    runner = CliRunner()
+    result = runner.invoke(
+        main,
+        [
+            "validate",
+            "SELECT * FROM orders",
+            "--warehouse-dir",
+            str(warehouse_dir),
+            "--row-limit",
+            bad_limit,
+        ],
+    )
+
+    assert result.exit_code == 1
+    assert "REJECTED" in result.output
+    assert "VALID" not in result.output
+    assert f"LIMIT {bad_limit}" not in result.output
+
+
 def test_estimate_cost_prints_total_bytes_and_usd_estimate(warehouse_dir: Path):
     runner = CliRunner()
     result = runner.invoke(
@@ -152,6 +177,28 @@ def test_estimate_cost_rejects_invalid_sql_without_printing_an_estimate(warehous
     result = runner.invoke(
         main,
         ["estimate-cost", "DELETE FROM orders", "--warehouse-dir", str(warehouse_dir)],
+    )
+
+    assert result.exit_code == 1
+    assert "REJECTED" in result.output
+    assert "total:" not in result.output
+
+
+def test_estimate_cost_rejects_a_non_positive_row_limit(warehouse_dir: Path):
+    """Issue #6: `estimate-cost` must reject a non-positive --row-limit the
+    same way `validate` does, rather than producing a cost estimate for a
+    query whose LIMIT clause is nonsensical."""
+    runner = CliRunner()
+    result = runner.invoke(
+        main,
+        [
+            "estimate-cost",
+            "SELECT * FROM orders",
+            "--warehouse-dir",
+            str(warehouse_dir),
+            "--row-limit",
+            "-5",
+        ],
     )
 
     assert result.exit_code == 1
