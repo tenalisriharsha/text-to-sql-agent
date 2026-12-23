@@ -613,6 +613,117 @@ def test_ask_ambiguous_question_records_needs_clarification_outcome(
     assert final["payload"]["reason"]
 
 
+def test_ask_negative_row_limit_reports_a_clean_error_not_a_traceback(warehouse_dir: Path):
+    """Issue #5: AgentConfig's own validation rejects a negative --row-limit,
+    but `ask` built it with no exception handling, so the ValueError raised
+    from AgentConfig.__post_init__ propagated as a raw Python traceback
+    instead of the same kind of clean usage error Click reports for other
+    bad options (e.g. an invalid --dialect)."""
+    runner = CliRunner()
+    result = runner.invoke(
+        main,
+        [
+            "ask",
+            "how many customers",
+            "--warehouse-dir",
+            str(warehouse_dir),
+            "--yes",
+            "--row-limit",
+            "-5",
+        ],
+    )
+
+    assert not isinstance(result.exception, ValueError), (
+        f"a raw {result.exception!r} escaped instead of being reported as a "
+        f"clean error:\n{result.output}"
+    )
+    assert result.exit_code != 0
+    assert "traceback" not in result.output.lower()
+    assert "default_row_limit must be positive" in result.output
+
+
+def test_ask_zero_top_k_tables_reports_a_clean_error_not_a_traceback(warehouse_dir: Path):
+    """Issue #5, same pattern as the --row-limit case above but for the
+    retrieval_top_k_tables check in AgentConfig.__post_init__."""
+    runner = CliRunner()
+    result = runner.invoke(
+        main,
+        [
+            "ask",
+            "how many customers",
+            "--warehouse-dir",
+            str(warehouse_dir),
+            "--yes",
+            "--top-k-tables",
+            "0",
+        ],
+    )
+
+    assert not isinstance(result.exception, ValueError), (
+        f"a raw {result.exception!r} escaped instead of being reported as a "
+        f"clean error:\n{result.output}"
+    )
+    assert result.exit_code != 0
+    assert "traceback" not in result.output.lower()
+    assert "retrieval_top_k_tables must be positive" in result.output
+
+
+def test_ask_negative_max_correction_attempts_reports_a_clean_error_not_a_traceback(
+    warehouse_dir: Path,
+):
+    """Issue #5, same pattern but for the max_correction_attempts check."""
+    runner = CliRunner()
+    result = runner.invoke(
+        main,
+        [
+            "ask",
+            "how many customers",
+            "--warehouse-dir",
+            str(warehouse_dir),
+            "--yes",
+            "--max-correction-attempts",
+            "-1",
+        ],
+    )
+
+    assert not isinstance(result.exception, ValueError), (
+        f"a raw {result.exception!r} escaped instead of being reported as a "
+        f"clean error:\n{result.output}"
+    )
+    assert result.exit_code != 0
+    assert "traceback" not in result.output.lower()
+    assert "max_correction_attempts must be non-negative" in result.output
+
+
+def test_ask_negative_max_bytes_scanned_reports_a_clean_error_not_a_traceback(
+    warehouse_dir: Path,
+):
+    """Issue #5: this one is raised from BudgetConfig rather than
+    AgentConfig (cli.py builds a BudgetConfig first and nests it into the
+    AgentConfig), but the same unhandled-ValueError traceback bug applies."""
+    runner = CliRunner()
+    result = runner.invoke(
+        main,
+        [
+            "ask",
+            "how many customers",
+            "--warehouse-dir",
+            str(warehouse_dir),
+            "--yes",
+            "--max-bytes-scanned",
+            "-1",
+        ],
+    )
+
+    assert not isinstance(result.exception, ValueError), (
+        f"a raw {result.exception!r} escaped instead of being reported as a "
+        f"clean error:\n{result.output}"
+    )
+    assert result.exit_code != 0
+    assert "traceback" not in result.output.lower()
+    assert "max_bytes_scanned must be positive" in result.output
+
+
 def test_benchmark_default_run_passes_every_bundled_question(warehouse_dir: Path):
     """PROGRESS.md: the bundled 44-question benchmark passes 100% against
     the real sample warehouse -- this is the evaluation harness's own
@@ -666,6 +777,34 @@ def test_benchmark_unknown_category_is_a_usage_error(warehouse_dir: Path):
 
     assert result.exit_code != 0
     assert "no benchmark questions match category filter" in result.output
+
+
+def test_benchmark_negative_max_correction_attempts_reports_a_clean_error_not_a_traceback(
+    warehouse_dir: Path,
+):
+    """Issue #5: `benchmark` builds its AgentConfig with the same lack of
+    exception handling as `ask`, so a negative --max-correction-attempts
+    raises an unhandled ValueError from AgentConfig.__post_init__ instead of
+    a clean usage error."""
+    runner = CliRunner()
+    result = runner.invoke(
+        main,
+        [
+            "benchmark",
+            "--warehouse-dir",
+            str(warehouse_dir),
+            "--max-correction-attempts",
+            "-1",
+        ],
+    )
+
+    assert not isinstance(result.exception, ValueError), (
+        f"a raw {result.exception!r} escaped instead of being reported as a "
+        f"clean error:\n{result.output}"
+    )
+    assert result.exit_code != 0
+    assert "traceback" not in result.output.lower()
+    assert "max_correction_attempts must be non-negative" in result.output
 
 
 def test_benchmark_output_option_writes_a_valid_json_report(
