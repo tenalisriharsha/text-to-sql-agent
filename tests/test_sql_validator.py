@@ -139,6 +139,25 @@ def test_limit_equal_to_cap_is_preserved():
     assert result.normalized_sql.rstrip().endswith("LIMIT 50")
 
 
+@pytest.mark.parametrize("bad_limit", [0, -5])
+def test_non_positive_default_row_limit_is_rejected(bad_limit: int):
+    """Issue #6: the README's safety contract promises LIMIT is always
+    enforced to a *configurable row cap*, which is nonsensical for a
+    non-positive cap -- `default_row_limit` must be validated the same way
+    other safety-contract violations are, instead of being baked into the
+    "normalized" SQL as `LIMIT -5`/`LIMIT 0` while still reporting valid."""
+    result = validate_query(
+        "SELECT * FROM orders", table_allowlist=ALLOWLIST, default_row_limit=bad_limit
+    )
+    assert not result.is_valid
+    assert result.normalized_sql is None
+    assert result.errors
+    assert any(
+        "row_limit" in error.lower() or "row limit" in error.lower()
+        for error in result.errors
+    )
+
+
 def test_referenced_tables_are_reported_even_when_valid():
     result = validate_query(
         "SELECT o.order_id, c.name FROM orders o JOIN customers c"
