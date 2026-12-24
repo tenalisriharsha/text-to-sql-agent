@@ -979,3 +979,61 @@ def test_ask_without_yes_on_a_low_cost_question_still_prompts_for_approval(
         "contradicting the README's documented behavior for dropping --yes:\n"
         + result.output
     )
+
+
+def test_readme_replay_promise_is_backed_by_a_working_cli_path(
+    warehouse_dir: Path, tmp_path: Path
+):
+    """README's opening paragraph says every step is written to "an audit
+    trace you can replay later" (issue #7). If the README still makes that
+    claim, some CLI command must actually be able to load a written trace
+    back -- otherwise the documented promise doesn't match anything a user
+    can do with the shipped `text-to-sql-agent` command surface.
+    """
+    readme_text = Path("README.md").read_text()
+    if "replay" not in readme_text.lower():
+        pytest.skip("README no longer promises trace replay; nothing to verify here")
+
+    runner = CliRunner()
+    audit_log = tmp_path / "trace.jsonl"
+    ask_result = runner.invoke(
+        main,
+        [
+            "ask",
+            "how many customers",
+            "--warehouse-dir",
+            str(warehouse_dir),
+            "--yes",
+            "--audit-log",
+            str(audit_log),
+        ],
+    )
+    assert ask_result.exit_code == 0, ask_result.output
+    assert audit_log.exists()
+
+    documented_commands = {
+        "ask",
+        "benchmark",
+        "estimate-cost",
+        "init-warehouse",
+        "inspect-schema",
+        "retrieve",
+        "validate",
+    }
+    candidate_commands = sorted(set(main.commands) - documented_commands)
+    assert candidate_commands, (
+        "README promises an audit trace 'you can replay later' but "
+        f"`text-to-sql-agent --help` only lists {sorted(documented_commands)} -- "
+        "no command exists to load or replay a written trace file"
+    )
+
+    replayed = False
+    for name in candidate_commands:
+        result = runner.invoke(main, [name, str(audit_log)])
+        if result.exit_code == 0 and "question_received" in result.output:
+            replayed = True
+            break
+    assert replayed, (
+        f"found extra CLI command(s) {candidate_commands} but none of them could "
+        f"load and print the steps recorded in {audit_log}"
+    )

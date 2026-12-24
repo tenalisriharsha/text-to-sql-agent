@@ -132,6 +132,10 @@ text-to-sql-agent ask "QUESTION" \
     [--athena-workgroup name] \
     [--bigquery-project my-gcp-project] \
     [--bigquery-location US]
+
+# Replay a trace written by `ask --audit-log`: print every recorded step
+# in order, reconstructing the run without re-executing anything
+text-to-sql-agent show-trace path/to/trace.jsonl
 ```
 
 `--dialect` chooses where drafting, `EXPLAIN`, and execution actually
