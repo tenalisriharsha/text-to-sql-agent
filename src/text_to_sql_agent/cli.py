@@ -608,6 +608,20 @@ def ask(
     trace.record("final", outcome="executed", sql=final_sql, row_count=len(rows))
 
 
+@main.command("show-trace")
+@click.argument("trace_path", type=click.Path(path_type=Path, exists=True))
+def show_trace(trace_path: Path) -> None:
+    """Load a JSONL audit trace written by `ask --audit-log` and print its steps.
+
+    This is the replay path for the audit trace: every step `ask` recorded
+    -- question, retrieval, draft, validation, cost estimate, approval,
+    EXPLAIN, execution, and final outcome -- is printed back in order,
+    reconstructing the run without re-executing anything.
+    """
+    for step in AuditTrace.load(trace_path):
+        click.echo(f"[{step['timestamp']}] {step['step_type']} {json.dumps(step['payload'])}")
+
+
 def _build_connection(
     dialect: str,
     warehouse_dir: Path,
