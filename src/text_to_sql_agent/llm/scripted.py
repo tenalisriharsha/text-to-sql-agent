@@ -109,6 +109,53 @@ _AMBIGUOUS_RULES: tuple[_AmbiguousRule, ...] = (
 )
 
 
+# Country names a question might use instead of the two-letter code the
+# `customers.country` column actually stores (see `warehouse/generate.py`'s
+# `COUNTRIES`). Matched as whole words so e.g. "us" doesn't fire on
+# "customers".
+_COUNTRY_CODES: tuple[tuple[str, str], ...] = (
+    ("united states", "US"),
+    ("usa", "US"),
+    ("us", "US"),
+    ("united kingdom", "GB"),
+    ("uk", "GB"),
+    ("germany", "DE"),
+    ("india", "IN"),
+    ("brazil", "BR"),
+    ("canada", "CA"),
+    ("australia", "AU"),
+    ("france", "FR"),
+)
+
+# Order lifecycle states a question might name explicitly (see
+# `warehouse/generate.py`'s `ORDER_STATUSES`); "canceled" is the common
+# US spelling for the stored "cancelled".
+_ORDER_STATUS_WORDS: tuple[str, ...] = ("pending", "completed", "cancelled", "canceled", "refunded")
+
+_MONTH_NAMES: tuple[str, ...] = (
+    "january", "february", "march", "april", "may", "june",
+    "july", "august", "september", "october", "november", "december",
+)
+
+
+def _match_country_code(normalized: str) -> str | None:
+    for name, code in _COUNTRY_CODES:
+        if re.search(rf"\b{re.escape(name)}\b", normalized):
+            return code
+    return None
+
+
+def _match_order_status(normalized: str) -> str | None:
+    for word in _ORDER_STATUS_WORDS:
+        if re.search(rf"\b{word}\b", normalized):
+            return "cancelled" if word == "canceled" else word
+    return None
+
+
+def _contains_month_name(normalized: str) -> bool:
+    return any(re.search(rf"\b{month}\b", normalized) for month in _MONTH_NAMES)
+
+
 _RULES: tuple[_Rule, ...] = (
     _Rule(
         name="customer_count",
@@ -229,6 +276,28 @@ class ScriptedProvider(LLMProvider):
 
         for rule in _RULES:
             if any(keyword in normalized for keyword in rule.keywords):
+                if rule.name == "customer_count":
+                    country_code = _match_country_code(normalized)
+                    if country_code is not None:
+                        return (
+                            "SELECT COUNT(*) AS customer_count FROM customers "
+                            f"WHERE country = '{country_code}'"
+                        )
+                elif rule.name == "order_count":
+                    status = _match_order_status(normalized)
+                    if status is not None:
+                        return (
+                            "SELECT COUNT(*) AS order_count FROM orders "
+                            f"WHERE status = '{status}'"
+                        )
+                elif rule.name == "total_revenue" and _contains_month_name(normalized):
+                    raise ClarificationNeededError(
+                        question,
+                        "a month name alone doesn't say which year -- "
+                        "revenue 'in March' could mean this year or any "
+                        "prior one.",
+                        options=("total revenue",),
+                    )
                 return rule.sql
 
         raise UnsupportedQuestionError(
