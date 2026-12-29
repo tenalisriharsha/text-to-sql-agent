@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import duckdb
 import pytest
 from click.testing import CliRunner
 
@@ -340,6 +341,96 @@ def test_ask_events_join_question_runs_end_to_end(warehouse_dir: Path):
 
     assert result.exit_code == 0, result.output
     assert "event_count" in result.output
+
+
+def test_ask_with_a_country_filter_does_not_answer_the_unfiltered_question(
+    warehouse_dir: Path, warehouse_connection: duckdb.DuckDBPyConnection
+):
+    """Issue #11: "how many customers are in Germany" matches the
+    "how many customers" keyword rule and the rest of the question is
+    ignored, so `ask` confidently prints the total customer count (200)
+    instead of the Germany-only count. A fix must either refuse the
+    question (as an unmatched question already does) or execute a query
+    that actually applies the country filter -- it must never print the
+    unfiltered total as if it answered the question asked."""
+    (germany_count,) = warehouse_connection.execute(
+        "SELECT COUNT(*) FROM customers WHERE country = 'DE'"
+    ).fetchone()
+    assert 0 < germany_count < 200  # sanity: the filter is non-trivial for this seed
+
+    runner = CliRunner()
+    result = runner.invoke(
+        main,
+        ["ask", "how many customers are in Germany", "--warehouse-dir", str(warehouse_dir), "--yes"],
+    )
+
+    if result.exit_code != 0:
+        return
+
+    last_line = result.output.strip().splitlines()[-1]
+    assert last_line == str(germany_count), (
+        f"expected the Germany-only count ({germany_count}), got the "
+        f"unfiltered total instead:\n{result.output}"
+    )
+
+
+def test_ask_with_a_status_filter_does_not_answer_the_unfiltered_question(
+    warehouse_dir: Path, warehouse_connection: duckdb.DuckDBPyConnection
+):
+    """Issue #11: "how many orders were cancelled" matches the "how many
+    orders" keyword rule and "were cancelled" is dropped, so `ask`
+    confidently prints the total order count (1000) instead of just the
+    cancelled ones. A fix must either refuse the question or execute a
+    query that actually applies the status filter."""
+    (cancelled_count,) = warehouse_connection.execute(
+        "SELECT COUNT(*) FROM orders WHERE status = 'cancelled'"
+    ).fetchone()
+    assert 0 < cancelled_count < 1000  # sanity: the filter is non-trivial for this seed
+
+    runner = CliRunner()
+    result = runner.invoke(
+        main,
+        ["ask", "how many orders were cancelled", "--warehouse-dir", str(warehouse_dir), "--yes"],
+    )
+
+    if result.exit_code != 0:
+        return
+
+    last_line = result.output.strip().splitlines()[-1]
+    assert last_line == str(cancelled_count), (
+        f"expected the cancelled-only count ({cancelled_count}), got the "
+        f"unfiltered total instead:\n{result.output}"
+    )
+
+
+def test_ask_with_a_time_filter_does_not_answer_the_unfiltered_question(
+    warehouse_dir: Path,
+):
+    """Issue #11: "total revenue in March" matches the "total revenue"
+    keyword rule and "in March" is dropped, so `ask` confidently prints
+    the all-time completed-order revenue instead of March's. A fix must
+    either refuse the question (the month alone, with no year, is itself
+    ambiguous) or execute a query that actually applies a time filter --
+    either way the all-time total must not be printed as the answer."""
+    runner = CliRunner()
+    all_time_result = runner.invoke(
+        main, ["ask", "total revenue", "--warehouse-dir", str(warehouse_dir), "--yes"]
+    )
+    assert all_time_result.exit_code == 0, all_time_result.output
+    all_time_total = all_time_result.output.strip().splitlines()[-1]
+
+    march_result = runner.invoke(
+        main, ["ask", "total revenue in March", "--warehouse-dir", str(warehouse_dir), "--yes"]
+    )
+
+    if march_result.exit_code != 0:
+        return
+
+    march_total = march_result.output.strip().splitlines()[-1]
+    assert march_total != all_time_total, (
+        f"'total revenue in March' printed the same all-time total "
+        f"({all_time_total}) as the unfiltered question:\n{march_result.output}"
+    )
 
 
 def test_ask_top_k_tables_narrows_retrieved_tables_in_the_audit_trace(

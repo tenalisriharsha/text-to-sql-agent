@@ -164,7 +164,13 @@ deterministically — counts, an average, totals by status, group-bys, two
 kinds of join, a window-function running total, and a relative-date time
 filter — enough to exercise the full pipeline, including joins,
 aggregates, a window function, and a time filter, without any model or
-network access. It is meant to be swapped for a real LLM provider by
+network access. A handful of these rules also recognize a named filter
+the broad phrasing doesn't mention on its own — a country ("how many
+customers are in Germany"), an order status ("how many orders were
+cancelled") — and fold it into the SQL rather than silently answering the
+unfiltered question; a bare month name with no year ("total revenue in
+March") instead raises `ClarificationNeededError`, since which year it
+means isn't stated. It is meant to be swapped for a real LLM provider by
 implementing `text_to_sql_agent.llm.base.LLMProvider`; both it and a
 retrieved schema context are plumbed through
 `text_to_sql_agent.agent.run_agent_loop`, the draft/validate/EXPLAIN/
