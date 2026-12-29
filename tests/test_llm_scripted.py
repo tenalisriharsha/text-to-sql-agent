@@ -98,6 +98,39 @@ def test_unsupported_question_error_message_includes_the_question():
         provider.draft_sql("an unanswerable question", "")
 
 
+@pytest.mark.parametrize(
+    "qualified_question, broad_question",
+    [
+        ("how many customers are in Germany", "how many customers"),
+        ("total revenue in March", "total revenue"),
+        ("how many orders were cancelled", "how many orders"),
+    ],
+)
+def test_qualified_question_is_not_silently_answered_as_the_broader_one(
+    qualified_question: str, broad_question: str
+):
+    """Issue #11: a keyword rule like "how many customers" matches inside
+    a more specific question ("...are in Germany") and the rest of the
+    question -- the part that actually narrows the answer -- is ignored,
+    so the provider confidently answers a broader question than the one
+    asked. A fix must either refuse the qualifier it can't express (the
+    same way an unmatched question already raises UnsupportedQuestionError)
+    or fold it into the drafted SQL; it must never hand back the exact
+    same query it would draft for the bare, unqualified question."""
+    provider = ScriptedProvider()
+    broad_sql = provider.draft_sql(broad_question, "")
+
+    try:
+        qualified_sql = provider.draft_sql(qualified_question, "")
+    except (UnsupportedQuestionError, ClarificationNeededError):
+        return
+
+    assert qualified_sql != broad_sql, (
+        f"{qualified_question!r} drafted the exact same SQL as the "
+        f"unqualified {broad_question!r}, dropping the qualifier entirely"
+    )
+
+
 def test_correction_context_returns_previous_sql_unchanged():
     provider = ScriptedProvider()
     correction = CorrectionContext(
